@@ -20,10 +20,9 @@ from django.conf import settings
 from django.urls import path, include
 
 urlpatterns = [
-    #path("admin/", admin.site.urls),
-    #path('', include('catalog.urls', namespace='catalog')),
-    #path('', include('myblog.urls', namespace='myblog')),
-    #path('users/', include('users.urls', namespace='users'))
+    path("admin/", admin.site.urls),
+    path('', include('mailings.urls', namespace='mailings')),
+    path('users/', include('users.urls', namespace='users'))
 ]
 
 if settings.DEBUG:
