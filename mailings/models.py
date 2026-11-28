@@ -114,28 +114,46 @@ class Mailing(models.Model):
 
 
 class MailingAttempt(models.Model):
-    """Попытка рассылки"""
+    """Попытка отправки письма конкретному получателю"""
 
-    STATUS_SUCCESS = "Успешно"
-    STATUS_FAILED = "Не успешно"
+    STATUS_PENDING = "pending"
+    STATUS_SENT = "sent"
+    STATUS_FAILED = "failed"
 
     STATUS_CHOICES = [
-        (STATUS_SUCCESS, "Успешно"),
-        (STATUS_FAILED, "Не успешно"),
+        (STATUS_PENDING, "Ожидает отправки"),
+        (STATUS_SENT, "Отправлено"),
+        (STATUS_FAILED, "Ошибка"),
     ]
 
-    attempt_time = models.DateTimeField("Дата и время попытки", auto_now_add=True)
-    status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES)
-    server_response = models.TextField("Ответ почтового сервера", blank=True, null=True)
+    attempt_time = models.DateTimeField("Дата и время отправки", auto_now_add=True)
+    status = models.CharField(
+        "Статус",
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+    )
+    error_text = models.TextField(
+        "Текст ошибки",
+        blank=True,
+        null=True,
+        help_text="Заполняется при ошибке отправки",
+    )
     mailing = models.ForeignKey(
         Mailing,
         on_delete=models.CASCADE,
         related_name="attempts",
         verbose_name="Рассылка",
     )
+    recipient = models.ForeignKey(
+        Recipient,
+        on_delete=models.CASCADE,
+        related_name="attempts",
+        verbose_name="Получатель",
+    )
 
     def __str__(self):
-        return f"Попытка {self.attempt_time:%d.%m.%Y %H:%M} — {self.status}"
+        return f"{self.recipient.email} — {self.get_status_display()} ({self.attempt_time:%d.%m.%Y %H:%M})"
 
     class Meta:
         verbose_name = "Попытка рассылки"
