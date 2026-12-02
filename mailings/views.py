@@ -2,8 +2,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404
 from django.urls import reverse_lazy
 from django.views.generic import TemplateView, ListView, CreateView, UpdateView, DeleteView
-from mailings.models import Recipient
-from mailings.forms import RecipientForm
+from mailings.models import Recipient, Message
+from mailings.forms import RecipientForm, MessageForm
 from django.views import View
 
 
@@ -29,6 +29,9 @@ class ObjectOwnerMixin(LoginRequiredMixin):
             raise Http404("Нет доступа к этой записи")
         return obj
 
+class OwnerAutoMixin:
+    """Назначает владельца при создании записи."""
+
     def form_valid(self, form):
         form.instance.owner = self.request.user
         return super().form_valid(form)
@@ -46,7 +49,7 @@ class RecipientCreateView(ObjectOwnerMixin, CreateView):
     success_url = reverse_lazy("mailings:recipient_list")
 
 
-class RecipientUpdateView(ObjectOwnerMixin, UpdateView):
+class RecipientUpdateView(OwnerAutoMixin,ObjectOwnerMixin, UpdateView):
     model = Recipient
     form_class = RecipientForm
     template_name = "mailings/recipient_form.html"
@@ -57,3 +60,31 @@ class RecipientDeleteView(ObjectOwnerMixin, DeleteView):
     model = Recipient
     template_name = "mailings/recipient_confirm_delete.html"
     success_url = reverse_lazy("mailings:recipient_list")
+
+# Контроллеры для собщений
+
+class MessageListView(ListViewMixin, ListView):
+    model = Message
+    template_name = "mailings/message_list.html"
+    context_object_name = "messages"
+
+
+class MessageCreateView(OwnerAutoMixin, ObjectOwnerMixin, CreateView):
+    model = Message
+    form_class = MessageForm
+    template_name = "mailings/message_form.html"
+    success_url = reverse_lazy("mailings:message_list")
+
+
+class MessageUpdateView(ObjectOwnerMixin, UpdateView):
+    model = Message
+    form_class = MessageForm
+    template_name = "mailings/message_form.html"
+    success_url = reverse_lazy("mailings:message_list")
+
+
+class MessageDeleteView(ObjectOwnerMixin, DeleteView):
+    model = Message
+    template_name = "mailings/message_confirm_delete.html"
+    success_url = reverse_lazy("mailings:message_list")
+    
