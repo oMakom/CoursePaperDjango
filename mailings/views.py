@@ -92,7 +92,6 @@ class RecipientDeleteView(ObjectOwnerMixin, DeleteView):
 class MessageListView(ListViewMixin, ListView):
     model = Message
     template_name = "mailings/message_list.html"
-    context_object_name = "messages"
 
 
 class MessageCreateView(OwnerAutoMixin, ObjectOwnerMixin, CreateView):
