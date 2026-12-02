@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
@@ -86,10 +87,7 @@ class Mailing(models.Model):
     )
 
     def update_status(self):
-        """
-        Вычисляет статус по текущему времени и обновляет его в базе,
-        если он изменился. Вызывается при обращении к рассылке.
-        """
+        """Динамический пересчёт статуса."""
         now = timezone.now()
         if now < self.start_time:
             new_status = self.STATUS_CREATED
@@ -107,6 +105,17 @@ class Mailing(models.Model):
     def __str__(self):
         return f"Рассылка #{self.pk} ({self.status})"
 
+    def clean(self):
+        """Валидация дат: start_time не в прошлом и start_time < end_time."""
+        now = timezone.now()
+        if self.start_time <= now:
+            raise ValidationError({"start_time": "Дата начала не может быть в прошлом."})
+        if self.start_time >= self.end_time:
+            raise ValidationError({
+                "start_time": "Дата начала должна быть раньше даты окончания.",
+                "end_time": "Дата окончания должна быть позже даты начала."
+            })
+
     class Meta:
         verbose_name = "Рассылка"
         verbose_name_plural = "Рассылки"
@@ -116,28 +125,26 @@ class Mailing(models.Model):
 class MailingAttempt(models.Model):
     """Попытка отправки письма конкретному получателю"""
 
-    STATUS_PENDING = "pending"
-    STATUS_SENT = "sent"
-    STATUS_FAILED = "failed"
+    STATUS_SUCCESS = "Успешно"
+    STATUS_FAILURE = "Не успешно"
 
     STATUS_CHOICES = [
-        (STATUS_PENDING, "Ожидает отправки"),
-        (STATUS_SENT, "Отправлено"),
-        (STATUS_FAILED, "Ошибка"),
+        (STATUS_SUCCESS, "Успешно"),
+        (STATUS_FAILURE, "Не успешно"),
     ]
 
-    attempt_time = models.DateTimeField("Дата и время отправки", auto_now_add=True)
+    attempt_time = models.DateTimeField("Дата и время попытки", auto_now_add=True)
     status = models.CharField(
         "Статус",
         max_length=20,
         choices=STATUS_CHOICES,
-        default=STATUS_PENDING,
+        default=STATUS_SUCCESS,
     )
-    error_text = models.TextField(
-        "Текст ошибки",
+    server_response = models.TextField(
+        "Ответ почтового сервера",
         blank=True,
         null=True,
-        help_text="Заполняется при ошибке отправки",
+        help_text="Ответ SMTP-сервера: при успехе — 'OK', при ошибке — текст ошибки",
     )
     mailing = models.ForeignKey(
         Mailing,
@@ -153,7 +160,7 @@ class MailingAttempt(models.Model):
     )
 
     def __str__(self):
-        return f"{self.recipient.email} — {self.get_status_display()} ({self.attempt_time:%d.%m.%Y %H:%M})"
+        return f"{self.recipient.email} — {self.status} ({self.attempt_time:%d.%m.%Y %H:%M})"
 
     class Meta:
         verbose_name = "Попытка рассылки"

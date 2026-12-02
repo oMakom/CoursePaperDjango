@@ -1,14 +1,40 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404
 from django.urls import reverse_lazy
-from django.views.generic import TemplateView, ListView, CreateView, UpdateView, DeleteView
-from mailings.models import Recipient, Message
-from mailings.forms import RecipientForm, MessageForm
+from django.views.generic import TemplateView, ListView, CreateView, UpdateView, DeleteView, DetailView
+from mailings.models import Recipient, Message, Mailing, MailingAttempt
+from mailings.forms import RecipientForm, MessageForm, MailingForm
 from django.views import View
+from django.shortcuts import redirect, get_object_or_404
+from django.contrib import messages
+from .services import send_mailing
+from django.utils import timezone
 
 
 class HomeView(TemplateView):
     template_name = "mailings/home.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        mailings = Mailing.objects.filter(owner=self.request.user)
+        attempts = MailingAttempt.objects.filter(mailing__owner=self.request.user)
+        recipients = Recipient.objects.filter(owner=self.request.user)
+
+        total = mailings.count()
+        active = mailings.filter(status=Mailing.STATUS_STARTED).count()
+
+        success_count = attempts.filter(status=MailingAttempt.STATUS_SUCCESS).count()
+        total_attempts = attempts.count()
+        success_rate = round(success_count / total_attempts * 100) if total_attempts else 0
+
+        context.update({
+            "total_mailings": total,
+            "active_mailings": active,
+            "unique_recipients": recipients.values("email").distinct().count(),
+            "success_rate": success_rate,
+        })
+        return context
 
 class ListViewMixin(LoginRequiredMixin, View):
     """Для списков: менеджер видит всё"""
@@ -42,14 +68,14 @@ class RecipientListView(ListViewMixin, ListView):
     context_object_name = "recipients"
 
 
-class RecipientCreateView(ObjectOwnerMixin, CreateView):
+class RecipientCreateView(OwnerAutoMixin, ObjectOwnerMixin, CreateView):
     model = Recipient
     form_class = RecipientForm
     template_name = "mailings/recipient_form.html"
     success_url = reverse_lazy("mailings:recipient_list")
 
 
-class RecipientUpdateView(OwnerAutoMixin,ObjectOwnerMixin, UpdateView):
+class RecipientUpdateView(ObjectOwnerMixin, UpdateView):
     model = Recipient
     form_class = RecipientForm
     template_name = "mailings/recipient_form.html"
@@ -87,4 +113,85 @@ class MessageDeleteView(ObjectOwnerMixin, DeleteView):
     model = Message
     template_name = "mailings/message_confirm_delete.html"
     success_url = reverse_lazy("mailings:message_list")
+
+#контроллер рассылки
+
+class MailingListView(ListViewMixin, ListView):
+    model = Mailing
+    template_name = "mailings/mailing_list.html"
+    context_object_name = "mailings"
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        for mailing in queryset:
+            mailing.update_status()
+        return queryset
+
+class MailingDetailView(ObjectOwnerMixin, DetailView):
+    model = Mailing
+    template_name = "mailings/mailing_detail.html"
+
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset)
+        obj.update_status()
+        return obj
+
+class MailingCreateView(OwnerAutoMixin, ObjectOwnerMixin, CreateView):
+    model = Mailing
+    form_class = MailingForm
+    template_name = "mailings/mailing_form.html"
+    success_url = reverse_lazy("mailings:mailing_list")
+
+class MailingUpdateView(ObjectOwnerMixin, UpdateView):
+    model = Mailing
+    form_class = MailingForm
+    template_name = "mailings/mailing_form.html"
+    success_url = reverse_lazy("mailings:mailing_list")
+
+    def dispatch(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        if self.object.status != self.object.STATUS_CREATED:
+            messages.error(request, "Редактировать можно только рассылку со статусом «Создана».")
+            return redirect("mailings:mailing_detail", pk=self.object.pk)
+        return super().dispatch(request, *args, **kwargs)
+
+class MailingDeleteView(ObjectOwnerMixin, DeleteView):
+    model = Mailing
+    template_name = "mailings/mailing_confirm_delete.html"
+    success_url = reverse_lazy("mailings:mailing_list")
+
+#контроллер отправки
+
+class MailingSendView(View):
+    def post(self, request, pk, *args, **kwargs):
+        mailing = get_object_or_404(Mailing, pk=pk, owner=request.user)
+
+        # Проверка временного окна: отправка разрешена только между start_time и end_time
+        now = timezone.now()
+        if not (mailing.start_time <= now <= mailing.end_time):
+            messages.error(
+                request,
+                f"Отправка невозможна: текущее время ({now:%d.%m.%Y %H:%M}) "
+                f"не входит в окно рассылки "
+                f"({mailing.start_time:%d.%m.%Y %H:%M} — {mailing.end_time:%d.%m.%Y %H:%M})."
+            )
+            return redirect("mailings:mailing_detail", pk=mailing.pk)
+
+        send_mailing(mailing.pk)
+
+        # Считаем результаты
+        attempts = mailing.attempts.all()
+        total = attempts.count()
+        success_count = attempts.filter(status=MailingAttempt.STATUS_SUCCESS).count()
+        error_count = total - success_count
+
+        if error_count == 0:
+            messages.success(request, f"Рассылка успешно отправлена всем {total} получателям.")
+        elif success_count > 0:
+            messages.warning(request,
+                             f"Частичный успех: {success_count} отправлено, {error_count} с ошибкой. Проверьте логи.")
+        else:
+            messages.error(request, f"Не удалось отправить ни одного письма ({error_count} ошибок). Проверьте логи.")
+
+        return redirect("mailings:mailing_detail", pk=mailing.pk)
     

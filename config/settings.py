@@ -160,3 +160,21 @@ if CACHE_ENABLED:
                         },
                     }
                 }
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "[{asctime}] {levelname} {message}", "style": "{"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
+    },
+    "loggers": {
+        "mailings": {
+            "handlers": ["console"],
+            "level": "INFO",  # ERROR тоже покажет, INFO — все события
+            "propagate": False,
+        },
+    },
+}
