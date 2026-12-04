@@ -85,6 +85,7 @@ class Mailing(models.Model):
         related_name="mailings",
         verbose_name="Владелец",
     )
+    is_enabled = models.BooleanField("Активна", default=True)
 
     def update_status(self):
         """Обновляет статус по времени, но только вперёд по жизненному циклу.

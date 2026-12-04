@@ -12,12 +12,35 @@ logger = logging.getLogger("mailings")
 def send_mailing(mailing_id):
     """Отправляет рассылку всем получателям, пишет попытки."""
     try:
-        mailing = Mailing.objects.get(pk=mailing_id, status=Mailing.STATUS_STARTED)
+        mailing = Mailing.objects.get(pk=mailing_id)
     except Mailing.DoesNotExist:
-        logger.warning(f"Рассылка #{mailing_id} не найдена или не запущена — отправка отменена")
+        logger.warning(f"Рассылка #{mailing_id} не найдена — отправка отменена")
         return
 
-    logger.info(f"Рассылка #{mailing.pk}: начало отправки, получателей: {mailing.recipients.count()}")
+    # Пересчитываем статус по времени — не зависим от того,
+    # открывал ли кто-то страницу рассылки
+    mailing.update_status()
+
+    # Рассылка отключена менеджером — письма не отправляются
+    if not mailing.is_enabled:
+        logger.info(f"Рассылка #{mailing.pk} отключена менеджером — отправка отменена")
+        return
+
+    # Уже отработала — пропуск
+    if mailing.status == Mailing.STATUS_COMPLETED:
+        logger.info(f"Рассылка #{mailing.pk} уже завершена — пропуск")
+        return
+
+    now = timezone.now()
+    if mailing.status != Mailing.STATUS_STARTED or not (
+        mailing.start_time <= now <= mailing.end_time
+    ):
+        logger.info(f"Рассылка #{mailing.pk}: не время отправки — пропуск")
+        return
+
+    logger.info(
+        f"Рассылка #{mailing.pk}: начало отправки, получателей: {mailing.recipients.count()}"
+    )
 
     attempts = []
     existing_attempts = {
@@ -56,7 +79,7 @@ def send_mailing(mailing_id):
     if attempts:
         MailingAttempt.objects.bulk_create(attempts)
 
-        # Завершаем, если по КАЖДОМУ получателю есть хотя бы одна успешная попытка
+    # Завершаем, если по КАЖДОМУ получателю есть хотя бы одна успешная попытка
     all_recipients = set(mailing.recipients.values_list("pk", flat=True))
     successful = set(
         MailingAttempt.objects
@@ -68,15 +91,17 @@ def send_mailing(mailing_id):
         mailing.save(update_fields=["status"])
         logger.info(f"Рассылка #{mailing.pk}: все письма доставлены, статус → Завершена")
 
+
 def process_active_mailings():
-    """Выбирает рассылки, попадающие в текущий момент, и отправляет каждую."""
+    """Выбирает рассылки по временному окну и отправляет каждую."""
     now = timezone.now()
     mailings = Mailing.objects.filter(
-        status=Mailing.STATUS_STARTED,
+        is_enabled=True,
         start_time__lte=now,
         end_time__gte=now,
-    )
-    logger.info(f"-----: активных рассылок — {mailings.count()}")
+    ).exclude(status=Mailing.STATUS_COMPLETED)
+    logger.info(f"-----: рассылок в активном окне — {mailings.count()}")
 
     for mailing in mailings:
         send_mailing(mailing.pk)
+

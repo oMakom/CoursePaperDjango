@@ -15,6 +15,9 @@
             <th>Окончание</th>
             <th>Статус</th>
             <th class="text-end">Действия</th>
+            {% if is_manager %}
+            <th class="text-end">Управление</th>
+            {% endif %}
         </tr>
     </thead>
     <tbody>
@@ -23,13 +26,34 @@
             <td><a href="{% url 'mailings:mailing_detail' mailing.pk %}">{{ mailing.message.subject }}</a></td>
             <td>{{ mailing.start_time|date:"d.m.Y H:i" }}</td>
             <td>{{ mailing.end_time|date:"d.m.Y H:i" }}</td>
-            <td>{{ mailing.status }}</td>
+            <td>
+                {{ mailing.status }}
+                {% if not mailing.is_enabled %}
+                <span class="badge bg-secondary">Отключена</span>
+                {% endif %}
+            </td>
             <td class="text-end">
-                {% if mailing.status == 'Создана' %}
+                {% if mailing.status == 'Создана' and mailing.is_enabled and mailing.owner == user %}
                     <a href="{% url 'mailings:mailing_update' mailing.pk %}" class="btn btn-sm btn-outline-secondary">Изменить</a>
                 {% endif %}
-                <a href="{% url 'mailings:mailing_delete' mailing.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
+                {% if mailing.owner == user or user.is_superuser %}
+                    <a href="{% url 'mailings:mailing_delete' mailing.pk %}" class="btn btn-sm btn-outline-danger">Удалить</a>
+                {% endif %}
             </td>
+            {% if is_manager %}
+            <td class="text-end">
+                {% if mailing.status != 'Завершена' %}
+                    <form method="post" action="{% url 'mailings:mailing_toggle' mailing.pk %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm {{ mailing.is_enabled|yesno:'btn-outline-danger,btn-outline-success' }}">
+                            {{ mailing.is_enabled|yesno:"Отключить,Включить" }}
+                        </button>
+                    </form>
+                {% else %}
+                    <span class="text-muted small">Недоступно</span>
+                {% endif %}
+            </td>
+            {% endif %}
         </tr>
         {% endfor %}
     </tbody>

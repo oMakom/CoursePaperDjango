@@ -15,7 +15,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_control
 
 
-@method_decorator(cache_control(public=True, max_age=60), name="dispatch")
+@method_decorator(cache_control(max_age=60), name="dispatch")
 class HomeView(LoginRequiredMixin, TemplateView):
     template_name = "mailings/home.html"
 
@@ -139,6 +139,12 @@ class MailingListView(ListViewMixin, ListView):
             mailing.update_status()
         return queryset
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        u = self.request.user
+        context["is_manager"] = u.is_superuser or u.groups.filter(name="managers").exists()
+        return context
+
 class MailingDetailView(ObjectOwnerMixin, DetailView):
     model = Mailing
     template_name = "mailings/mailing_detail.html"
@@ -171,6 +177,30 @@ class MailingDeleteView(ObjectOwnerMixin, DeleteView):
     model = Mailing
     template_name = "mailings/mailing_confirm_delete.html"
     success_url = reverse_lazy("mailings:mailing_list")
+
+class MailingToggleEnabledView(LoginRequiredMixin, View):
+    """Отключение/включение рассылки — только менеджер или суперпользователь."""
+
+    def post(self, request, pk, *args, **kwargs):
+        if not (request.user.is_superuser
+                or request.user.groups.filter(name="managers").exists()):
+            raise Http404("Недостаточно прав")
+
+        mailing = get_object_or_404(Mailing, pk=pk)
+
+        if mailing.status == Mailing.STATUS_COMPLETED:
+            messages.error(
+                request,
+                "Завершённую рассылку отключать не нужно — она уже отработала.",
+            )
+            return redirect("mailings:mailing_list")
+
+        mailing.is_enabled = not mailing.is_enabled
+        mailing.save(update_fields=["is_enabled"])
+
+        state = "включена" if mailing.is_enabled else "отключена"
+        messages.success(request, f"Рассылка #{mailing.pk} {state}.")
+        return redirect("mailings:mailing_list")
 
 #контроллер отправки
 
