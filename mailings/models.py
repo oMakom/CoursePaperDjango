@@ -87,17 +87,21 @@ class Mailing(models.Model):
     )
 
     def update_status(self):
-        """Динамический пересчёт статуса."""
-        now = timezone.now()
-        if now < self.start_time:
-            new_status = self.STATUS_CREATED
-        elif now <= self.end_time:
-            new_status = self.STATUS_STARTED
-        else:
-            new_status = self.STATUS_COMPLETED
+        """Обновляет статус по времени, но только вперёд по жизненному циклу.
 
-        if self.status != new_status:
-            self.status = new_status
+        «Завершена» — финальный статус: её может поставить только отправка
+        (планировщик или ручной запуск), временем она не перезаписывается.
+        """
+        now = timezone.now()
+
+        # Создана -> Запущена: наступило время старта
+        if self.status == self.STATUS_CREATED and now >= self.start_time:
+            self.status = self.STATUS_STARTED
+            self.save(update_fields=["status"])
+
+        # Запущена -> Завершена: окно истекло.
+        elif self.status == self.STATUS_STARTED and now > self.end_time:
+            self.status = self.STATUS_COMPLETED
             self.save(update_fields=["status"])
 
         return self.status

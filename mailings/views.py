@@ -209,8 +209,6 @@ class MailingSendView(View):
 
     #контроллер отчетов
 
-    from .models import Mailing
-
 class ReportsView(LoginRequiredMixin, TemplateView):
     template_name = "mailings/reports.html"
 
