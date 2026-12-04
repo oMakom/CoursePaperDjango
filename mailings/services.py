@@ -2,6 +2,7 @@ import logging
 
 from django.core.mail import send_mail
 from django.conf import settings
+from django.utils import timezone
 
 from .models import Mailing, MailingAttempt
 
@@ -55,7 +56,27 @@ def send_mailing(mailing_id):
     if attempts:
         MailingAttempt.objects.bulk_create(attempts)
 
-    if attempts and all(a.status == MailingAttempt.STATUS_SUCCESS for a in attempts):
+        # Завершаем, если по КАЖДОМУ получателю есть хотя бы одна успешная попытка
+    all_recipients = set(mailing.recipients.values_list("pk", flat=True))
+    successful = set(
+        MailingAttempt.objects
+        .filter(mailing=mailing, status=MailingAttempt.STATUS_SUCCESS)
+        .values_list("recipient_id", flat=True)
+    )
+    if all_recipients and all_recipients <= successful:
         mailing.status = Mailing.STATUS_COMPLETED
         mailing.save(update_fields=["status"])
         logger.info(f"Рассылка #{mailing.pk}: все письма доставлены, статус → Завершена")
+
+def process_active_mailings():
+    """Выбирает рассылки, попадающие в текущий момент, и отправляет каждую."""
+    now = timezone.now()
+    mailings = Mailing.objects.filter(
+        status=Mailing.STATUS_STARTED,
+        start_time__lte=now,
+        end_time__gte=now,
+    )
+    logger.info(f"-----: активных рассылок — {mailings.count()}")
+
+    for mailing in mailings:
+        send_mailing(mailing.pk)

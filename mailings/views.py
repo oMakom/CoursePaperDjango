@@ -9,31 +9,44 @@ from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
 from .services import send_mailing
 from django.utils import timezone
+from django.db.models import Count, Q
+from django.core.cache import cache
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_control
 
 
-class HomeView(TemplateView):
+@method_decorator(cache_control(public=True, max_age=60), name="dispatch")
+class HomeView(LoginRequiredMixin, TemplateView):
     template_name = "mailings/home.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
-        mailings = Mailing.objects.filter(owner=self.request.user)
-        attempts = MailingAttempt.objects.filter(mailing__owner=self.request.user)
-        recipients = Recipient.objects.filter(owner=self.request.user)
+        def collect_stats():
+            mailings = Mailing.objects.filter(owner=self.request.user)
+            attempts = MailingAttempt.objects.filter(mailing__owner=self.request.user)
 
-        total = mailings.count()
-        active = mailings.filter(status=Mailing.STATUS_STARTED).count()
+            total = mailings.count()
+            active = mailings.filter(status=Mailing.STATUS_STARTED).count()
+            success_count = attempts.filter(status=MailingAttempt.STATUS_SUCCESS).count()
+            total_attempts = attempts.count()
 
-        success_count = attempts.filter(status=MailingAttempt.STATUS_SUCCESS).count()
-        total_attempts = attempts.count()
-        success_rate = round(success_count / total_attempts * 100) if total_attempts else 0
+            return {
+                "total_mailings": total,
+                "active_mailings": active,
+                "unique_recipients": Recipient.objects.filter(
+                    owner=self.request.user
+                ).values("email").distinct().count(),
+                "success_rate": round(success_count / total_attempts * 100) if total_attempts else 0,
+            }
 
-        context.update({
-            "total_mailings": total,
-            "active_mailings": active,
-            "unique_recipients": recipients.values("email").distinct().count(),
-            "success_rate": success_rate,
-        })
+        stats = cache.get_or_set(
+            f"home_stats_{self.request.user.pk}",
+            collect_stats,
+            60,
+        )
+
+        context.update(stats)
         return context
 
 class ListViewMixin(LoginRequiredMixin, View):
@@ -193,4 +206,40 @@ class MailingSendView(View):
             messages.error(request, f"Не удалось отправить ни одного письма ({error_count} ошибок). Проверьте логи.")
 
         return redirect("mailings:mailing_detail", pk=mailing.pk)
+
+    #контроллер отчетов
+
+    from .models import Mailing
+
+class ReportsView(LoginRequiredMixin, TemplateView):
+    template_name = "mailings/reports.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        mailings = (
+            Mailing.objects.filter(owner=self.request.user)
+            .annotate(
+                total=Count("attempts"),
+                success=Count("attempts", filter=Q(attempts__status=MailingAttempt.STATUS_SUCCESS)),
+                failed=Count("attempts", filter=Q(attempts__status=MailingAttempt.STATUS_FAILURE)),
+            )
+        )
+
+        rows = []
+        for m in mailings:
+            delivery_rate = round(m.success / m.total * 100) if m.total else 0
+            rows.append({
+                "id": m.pk,
+                "message": m.message.subject,
+                "recipients": m.recipients.count(),
+                "total": m.total,
+                "success": m.success,
+                "failed": m.failed,
+                "rate": delivery_rate,
+                "status": m.status,
+            })
+
+        context["report_data"] = rows
+        return context
     

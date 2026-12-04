@@ -1,0 +1,40 @@
+{% extends 'mailings/base.html' %}
+
+{% block title %}Отчёты{% endblock %}
+
+{% block content %}
+<h2 class="mb-3">Отчёты по рассылкам</h2>
+
+{% if report_data %}
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>Рассылка</th>
+            <th>Сообщение</th>
+            <th>Получателей</th>
+            <th>Попыток</th>
+            <th>Успешно</th>
+            <th>Ошибок</th>
+            <th>Доставка</th>
+            <th>Статус</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in report_data %}
+        <tr>
+            <td>№ {{ row.id }}</td>
+            <td>{{ row.message }}</td>
+            <td>{{ row.recipients }}</td>
+            <td>{{ row.total }}</td>
+            <td class="text-success">{{ row.success }}</td>
+            <td class="{% if row.failed %}text-danger{% endif %}">{{ row.failed }}</td>
+            <td>{{ row.rate }}%</td>
+            <td>{{ row.status }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="text-muted">Рассылок пока нет — отчёт появится после первой отправки.</p>
+{% endif %}
+{% endblock %}
