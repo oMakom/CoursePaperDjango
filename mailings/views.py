@@ -258,7 +258,7 @@ class MailingSendView(View):
 
     # контроллер отчетов
 
-
+@method_decorator(cache_control(max_age=60), name="dispatch")
 class ReportsView(LoginRequiredMixin, TemplateView):
     template_name = "mailings/reports.html"
 
