@@ -1,6 +1,6 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.conf import settings
 from django.utils import timezone
 
 
@@ -116,10 +116,12 @@ class Mailing(models.Model):
         if self.start_time <= now:
             raise ValidationError({"start_time": "Дата начала не может быть в прошлом."})
         if self.start_time >= self.end_time:
-            raise ValidationError({
-                "start_time": "Дата начала должна быть раньше даты окончания.",
-                "end_time": "Дата окончания должна быть позже даты начала."
-            })
+            raise ValidationError(
+                {
+                    "start_time": "Дата начала должна быть раньше даты окончания.",
+                    "end_time": "Дата окончания должна быть позже даты начала.",
+                }
+            )
 
     class Meta:
         verbose_name = "Рассылка"

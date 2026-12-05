@@ -1,7 +1,7 @@
-from django.forms import ModelForm
 from django import forms
+from django.forms import ModelForm
 
-from mailings.models import Recipient, Message, Mailing
+from mailings.models import Mailing, Message, Recipient
 
 
 class RecipientForm(ModelForm):
@@ -14,6 +14,7 @@ class RecipientForm(ModelForm):
         for field in self.fields.values():
             field.widget.attrs.update({"class": "form-control"})
 
+
 class MessageForm(ModelForm):
     class Meta:
         model = Message
@@ -24,13 +25,20 @@ class MessageForm(ModelForm):
         for field in self.fields.values():
             field.widget.attrs.update({"class": "form-control"})
 
+
 class MailingForm(ModelForm):
     class Meta:
         model = Mailing
         fields = ("start_time", "end_time", "message", "recipients")
         widgets = {
-            "start_time": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M",),
-            "end_time": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M",),
+            "start_time": forms.DateTimeInput(
+                attrs={"type": "datetime-local"},
+                format="%Y-%m-%dT%H:%M",
+            ),
+            "end_time": forms.DateTimeInput(
+                attrs={"type": "datetime-local"},
+                format="%Y-%m-%dT%H:%M",
+            ),
         }
 
     def __init__(self, *args, **kwargs):

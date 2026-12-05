@@ -1,7 +1,7 @@
 import logging
 
-from django.core.mail import send_mail
 from django.conf import settings
+from django.core.mail import send_mail
 from django.utils import timezone
 
 from .models import Mailing, MailingAttempt
@@ -32,21 +32,14 @@ def send_mailing(mailing_id):
         return
 
     now = timezone.now()
-    if mailing.status != Mailing.STATUS_STARTED or not (
-        mailing.start_time <= now <= mailing.end_time
-    ):
+    if mailing.status != Mailing.STATUS_STARTED or not (mailing.start_time <= now <= mailing.end_time):
         logger.info(f"Рассылка #{mailing.pk}: не время отправки — пропуск")
         return
 
-    logger.info(
-        f"Рассылка #{mailing.pk}: начало отправки, получателей: {mailing.recipients.count()}"
-    )
+    logger.info(f"Рассылка #{mailing.pk}: начало отправки, получателей: {mailing.recipients.count()}")
 
     attempts = []
-    existing_attempts = {
-        a.recipient_id: a.status
-        for a in MailingAttempt.objects.filter(mailing_id=mailing.pk)
-    }
+    existing_attempts = {a.recipient_id: a.status for a in MailingAttempt.objects.filter(mailing_id=mailing.pk)}
 
     for recipient in mailing.recipients.all():
         if existing_attempts.get(recipient.pk) == MailingAttempt.STATUS_SUCCESS:
@@ -69,12 +62,14 @@ def send_mailing(mailing_id):
             server_response = str(e)
             logger.error(f"Рассылка #{mailing.pk}: {recipient.email} — ошибка: {e}")
 
-        attempts.append(MailingAttempt(
-            mailing=mailing,
-            recipient=recipient,
-            status=status,
-            server_response=server_response,
-        ))
+        attempts.append(
+            MailingAttempt(
+                mailing=mailing,
+                recipient=recipient,
+                status=status,
+                server_response=server_response,
+            )
+        )
 
     if attempts:
         MailingAttempt.objects.bulk_create(attempts)
@@ -82,9 +77,9 @@ def send_mailing(mailing_id):
     # Завершаем, если по КАЖДОМУ получателю есть хотя бы одна успешная попытка
     all_recipients = set(mailing.recipients.values_list("pk", flat=True))
     successful = set(
-        MailingAttempt.objects
-        .filter(mailing=mailing, status=MailingAttempt.STATUS_SUCCESS)
-        .values_list("recipient_id", flat=True)
+        MailingAttempt.objects.filter(mailing=mailing, status=MailingAttempt.STATUS_SUCCESS).values_list(
+            "recipient_id", flat=True
+        )
     )
     if all_recipients and all_recipients <= successful:
         mailing.status = Mailing.STATUS_COMPLETED
@@ -104,4 +99,3 @@ def process_active_mailings():
 
     for mailing in mailings:
         send_mailing(mailing.pk)
-

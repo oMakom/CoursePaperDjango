@@ -14,8 +14,8 @@ class MailingsConfig(AppConfig):
             return
 
         from apscheduler.schedulers.background import BackgroundScheduler
-        from django_apscheduler.jobstores import DjangoJobStore
         from django_apscheduler import util
+        from django_apscheduler.jobstores import DjangoJobStore
 
         from .services import process_active_mailings
 
