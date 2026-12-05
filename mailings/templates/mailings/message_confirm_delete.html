@@ -1,0 +1,13 @@
+{% extends 'mailings/base.html' %}
+
+{% block title %}Удаление сообщения{% endblock %}
+
+{% block content %}
+<h2 class="mb-3">Удалить сообщение?</h2>
+<form method="post">
+    {% csrf_token %}
+    <p>Сообщение <strong>«{{ object.subject }}»</strong> будет удалено безвозвратно.</p>
+    <button type="submit" class="btn btn-danger">Да, удалить</button>
+    <a href="{% url 'mailings:message_list' %}" class="btn btn-outline-secondary">Отмена</a>
+</form>
+{% endblock %}
