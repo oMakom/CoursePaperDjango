@@ -1,0 +1,13 @@
+{% extends 'mailings/base.html' %}
+
+{% block title %}{% if object %}Редактирование получателя{% else %}Новый получатель{% endif %}{% endblock %}
+
+{% block content %}
+<h2 class="mb-3">{% if object %}Редактирование получателя{% else %}Новый получатель{% endif %}</h2>
+<form method="post" class="col-md-6">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="{% url 'mailings:recipient_list' %}" class="btn btn-outline-secondary">Отмена</a>
+</form>
+{% endblock %}
